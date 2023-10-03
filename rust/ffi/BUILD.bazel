@@ -8,6 +8,7 @@ filegroup(
         "error.rs",
         "io.rs",
         "io_helpers.rs",
+        "listener.rs",
         "mod.rs",
     ],
     visibility = ["//rust:__subpackages__"],
