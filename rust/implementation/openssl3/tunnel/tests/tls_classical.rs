@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Test a TLS tunnel using classical cryptography.
+use std::net::TcpStream;
 
 mod support;
 
@@ -15,6 +16,7 @@ use support::resolve_runfile as runfile;
 
 /// Simple message to send.
 const MSG: &[u8] = b"hello world";
+const ADDRESS: &'static str = "google.com";
 
 /// Test a simple tunnel using classical cryptography.
 ///
@@ -171,4 +173,155 @@ fn test() {
     assert_eq!(client_tunnel.write(&MSG).unwrap(), 11);
     assert_eq!(server_tunnel.read(&mut buffer).unwrap(), 11);
     assert_eq!(&buffer[0..MSG.len()], MSG);
+}
+
+/// Tests Classical KE by connecting to a website using empty_verifier
+#[test]
+fn test_external_empty_verifier() {
+    let lib_ctx = sandwich::Context::new();
+    let client_context = Context::try_from(
+        &lib_ctx,
+        &parse_from_str::<pb_api::Configuration>(&format!(
+            r#"
+            impl: IMPL_OPENSSL3_OQS_PROVIDER
+            client <
+                tls <
+                    common_options <
+                        tls13 <
+                            ke: "X25519"
+                        >
+                        empty_verifier <>
+                        alpn_protocols: "http/2"
+                    >
+                >
+            >
+        "#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let client_tunnel_configuration = parse_from_str::<pb_api::TunnelConfiguration>(&format!(
+        r#"
+        verifier <
+            empty_verifier<>
+        >
+        server_name_indication: "{ADDRESS}"
+        "#
+    ))
+    .unwrap();
+    let client_io = TcpStream::connect((ADDRESS, 443)).expect("failed to connect");
+    client_io.set_nonblocking(false).unwrap();
+
+    let mut client_tunnel = client_context
+        .new_tunnel(Box::new(client_io), client_tunnel_configuration)
+        .unwrap();
+
+    assert_eq!(
+        client_tunnel.handshake().unwrap(),
+        pb::HandshakeState::HANDSHAKESTATE_DONE
+    );
+}
+
+/// Tests Classical KE to a website using system-default CA
+#[test]
+fn test_external_load_cas_from_default_verify_path() {
+    let lib_ctx = sandwich::Context::new();
+    let client_context = Context::try_from(
+        &lib_ctx,
+        &parse_from_str::<pb_api::Configuration>(&format!(
+            r#"
+            impl: IMPL_OPENSSL3_OQS_PROVIDER
+            client <
+                tls <
+                    common_options <
+                        tls13 <
+                            ke: "X25519"
+                        >
+                        x509_verifier <
+                            load_cas_from_default_verify_path : true
+                        >
+                        alpn_protocols: "http/2"
+                    >
+                >
+            >
+        "#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let client_tunnel_configuration = parse_from_str::<pb_api::TunnelConfiguration>(&format!(
+        r#"
+        verifier <
+            empty_verifier<>
+        >
+        server_name_indication: "{ADDRESS}"
+        "#
+    ))
+    .unwrap();
+    let client_io = TcpStream::connect((ADDRESS, 443)).expect("failed to connect");
+    client_io.set_nonblocking(false).unwrap();
+
+    let mut client_tunnel = client_context
+        .new_tunnel(Box::new(client_io), client_tunnel_configuration)
+        .unwrap();
+
+    assert_eq!(
+        client_tunnel.handshake().unwrap(),
+        pb::HandshakeState::HANDSHAKESTATE_DONE
+    );
+}
+
+
+/// Tests Classical KE to a website without using system-default CA but a local trusted CA. It must fail.
+#[test]
+fn test_external_load_cas_from_trusted_cas_must_fail() {
+    let lib_ctx = sandwich::Context::new();
+    let cert_path = runfile("testdata/ed25519.cert.pem");
+    let client_context = Context::try_from(
+        &lib_ctx,
+        &parse_from_str::<pb_api::Configuration>(&format!(
+            r#"
+            impl: IMPL_OPENSSL3_OQS_PROVIDER
+            client <
+                tls <
+                    common_options <
+                        tls13 <
+                            ke: "X25519"
+                        >
+                        x509_verifier <
+                            trusted_cas <
+                                static <
+                                    data <
+                                        filename: "{cert_path}"
+                                    >
+                                    format: ENCODING_FORMAT_PEM
+                                >
+                            >
+                        >
+                        alpn_protocols: "http/2"
+                    >
+                >
+            >
+        "#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let client_tunnel_configuration = parse_from_str::<pb_api::TunnelConfiguration>(&format!(
+        r#"
+        verifier <
+            empty_verifier<>
+        >
+        server_name_indication: "{ADDRESS}"
+        "#
+    ))
+    .unwrap();
+    let client_io = TcpStream::connect((ADDRESS, 443)).expect("failed to connect");
+    client_io.set_nonblocking(false).unwrap();
+
+    let mut client_tunnel = client_context
+        .new_tunnel(Box::new(client_io), client_tunnel_configuration)
+        .unwrap();
+
+    client_tunnel.handshake().expect_err("The handshake must failed.");
 }
