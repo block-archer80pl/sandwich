@@ -9,6 +9,7 @@ filegroup(
         "io/helpers.rs",
         "io/listener.rs",
         "io/mod.rs",
+        "io/owned.rs",
         "mod.rs",
         "support.rs",
     ],

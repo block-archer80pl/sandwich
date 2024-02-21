@@ -1,0 +1,15 @@
+# Copyright (c) SandboxAQ. All rights reserved.
+# SPDX-License-Identifier: AGPL-3.0-only
+
+filegroup(
+    name = "io",
+    srcs = [
+        "client.rs",
+        "datagram_stream.rs",
+        "engine.rs",
+        "mod.rs",
+        "partial_datagram.rs",
+        "server.rs",
+    ],
+    visibility = ["//rust:__subpackages__"],
+)
