@@ -205,7 +205,7 @@ func createIOs() ioInts {
 	client, _ := swio.IOTCPClient(hostname, port, true)
 	server, err2 := listener.Accept()
 	if err2 != nil {
-		fmt.Println("Error accepting:", err)
+		fmt.Println("Error accepting:", err2)
 	}
 	return ioInts{
 		client: client,
